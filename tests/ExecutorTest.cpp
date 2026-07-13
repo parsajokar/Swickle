@@ -1,10 +1,7 @@
-// End-to-end tests for the executor: SQL text -> parse -> execute against a
-// real catalog and data trees.
-
-#include "Swickle/Catalog.h"
 #include "Swickle/Executor.h"
-#include "Swickle/Parser.h"
+#include "Swickle/Catalog.h"
 #include "Swickle/Pager.h"
+#include "Swickle/Parser.h"
 #include "Swickle/SqlError.h"
 
 #include <gtest/gtest.h>
@@ -19,7 +16,6 @@ using namespace Swickle;
 
 namespace {
 
-// A small harness owning a pager/catalog/executor for one test.
 class Db {
 public:
     explicit Db(const std::string& path)
@@ -39,10 +35,12 @@ public:
     {
         ExecResult r = Run(sql);
         std::string out;
-        for (std::size_t ri = 0; ri < r.result.rows.size(); ++ri) {
-            if (ri) out += " | ";
-            for (std::size_t ci = 0; ci < r.result.columns.size(); ++ci) {
-                if (ci) out += ",";
+        for (std::size_t ri = 0; ri < r.result.rows.size(); ri++) {
+            if (ri)
+                out += " | ";
+            for (std::size_t ci = 0; ci < r.result.columns.size(); ci++) {
+                if (ci)
+                    out += ",";
                 out += r.result.columns[ci] + "=" + r.result.rows[ri][ci].ToString();
             }
         }
@@ -77,7 +75,7 @@ TEST(Executor, WhereFilters)
     ScopedDb file("exec_where.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 10; ++i) {
+    for (int i = 1; i <= 10; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i * 10) + ")");
     }
 
@@ -106,7 +104,7 @@ TEST(Executor, Update)
     ScopedDb file("exec_update.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 5; ++i) {
+    for (int i = 1; i <= 5; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
 
@@ -121,7 +119,7 @@ TEST(Executor, Delete)
     ScopedDb file("exec_delete.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 5; ++i) {
+    for (int i = 1; i <= 5; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
 
@@ -137,12 +135,11 @@ TEST(Executor, NullHandling)
     ScopedDb file("exec_null.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
-    db.Run("INSERT INTO t (id) VALUES (1)");         // name is NULL
+    db.Run("INSERT INTO t (id) VALUES (1)");
     db.Run("INSERT INTO t VALUES (2, 'named')");
 
     EXPECT_EQ(db.Query("SELECT id, name FROM t"),
         "id=1,name=NULL | id=2,name=named");
-    // WHERE on a NULL comparison excludes the row (unknown != true).
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE name = 'named'"), "id=2");
 }
 
@@ -161,12 +158,12 @@ TEST(Executor, SemanticErrors)
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
 
-    EXPECT_THROW(db.Run("SELECT * FROM nope"), SqlError);          // no table
-    EXPECT_THROW(db.Run("SELECT bogus FROM t"), SqlError);         // no column
-    EXPECT_THROW(db.Run("CREATE TABLE t (id INTEGER)"), SqlError); // duplicate table
-    EXPECT_THROW(db.Run("INSERT INTO t VALUES (1)"), SqlError);    // arity mismatch
+    EXPECT_THROW(db.Run("SELECT * FROM nope"), SqlError);
+    EXPECT_THROW(db.Run("SELECT bogus FROM t"), SqlError);
+    EXPECT_THROW(db.Run("CREATE TABLE t (id INTEGER)"), SqlError);
+    EXPECT_THROW(db.Run("INSERT INTO t VALUES (1)"), SqlError);
     db.Run("INSERT INTO t VALUES (1, 1)");
-    EXPECT_THROW(db.Run("INSERT INTO t VALUES (1, 2)"), SqlError); // duplicate PK
+    EXPECT_THROW(db.Run("INSERT INTO t VALUES (1, 2)"), SqlError);
 }
 
 TEST(Executor, PersistsAcrossReopen)
@@ -190,7 +187,7 @@ TEST(Executor, ManyRowsAcrossSplits)
     ScopedDb file("exec_many.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 1000; ++i) {
+    for (int i = 1; i <= 1000; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE id >= 998"),
@@ -217,16 +214,14 @@ TEST(Executor, ArithmeticInExpressions)
     ScopedDb file("exec_arith.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    // INSERT values are full expressions, not just literals.
     db.Run("INSERT INTO t VALUES (1, 2 + 3)");
     db.Run("INSERT INTO t VALUES (2, 4 * 5)");
     EXPECT_EQ(db.Query("SELECT n FROM t"), "n=5 | n=20");
 
     db.Run("DELETE FROM t");
-    for (int i = 1; i <= 5; ++i) {
+    for (int i = 1; i <= 5; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
-    // Arithmetic on both sides of a comparison in WHERE.
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE n * 2 = 6"), "id=3");
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE n + 1 > 4"), "id=4 | id=5");
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE n / 2 = 2"), "id=4 | id=5"); // integer division
@@ -241,7 +236,7 @@ TEST(Executor, DivisionByZeroAndTypeErrors)
 
     EXPECT_THROW(db.Run("SELECT id FROM t WHERE n / 0 = 1"), SqlError);
     EXPECT_THROW(db.Run("SELECT id FROM t WHERE s + 1 = 1"), SqlError);
-    EXPECT_THROW(db.Run("SELECT id FROM t WHERE -s = 1"), SqlError); // unary minus on text
+    EXPECT_THROW(db.Run("SELECT id FROM t WHERE -s = 1"), SqlError);
 }
 
 TEST(Executor, NotOperatorFilters)
@@ -249,7 +244,7 @@ TEST(Executor, NotOperatorFilters)
     ScopedDb file("exec_not.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 5; ++i) {
+    for (int i = 1; i <= 5; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE NOT n > 3"), "id=1 | id=2 | id=3");
@@ -262,7 +257,7 @@ TEST(Executor, ThreeValuedLogicWithNull)
     ScopedDb file("exec_3vl.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, a INTEGER, b TEXT)");
-    db.Run("INSERT INTO t (id, a) VALUES (1, 5)"); // b is NULL
+    db.Run("INSERT INTO t (id, a) VALUES (1, 5)");
     db.Run("INSERT INTO t VALUES (2, 5, 'y')");
 
     // true AND unknown -> unknown (excluded); true AND true -> included.
@@ -293,12 +288,11 @@ TEST(Executor, TextEscapingAndEmptyString)
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
     db.Run("INSERT INTO t VALUES (1, 'it''s')"); // doubled quote -> literal '
-    db.Run("INSERT INTO t VALUES (2, '')");       // empty string, distinct from NULL
-    db.Run("INSERT INTO t (id) VALUES (3)");      // actual NULL
+    db.Run("INSERT INTO t VALUES (2, '')"); // empty string, distinct from NULL
+    db.Run("INSERT INTO t (id) VALUES (3)"); // actual NULL
 
     EXPECT_EQ(db.Query("SELECT id, name FROM t"),
         "id=1,name=it's | id=2,name= | id=3,name=NULL");
-    // Empty string matches '' but NULL does not.
     EXPECT_EQ(db.Query("SELECT id FROM t WHERE name = ''"), "id=2");
 }
 
@@ -328,7 +322,7 @@ TEST(Executor, UpdateEveryRowWithoutWhere)
     ScopedDb file("exec_update_all.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 3; ++i) {
+    for (int i = 1; i <= 3; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")");
     }
     EXPECT_EQ(db.Run("UPDATE t SET n = n + 100").message, "3 row(s) updated");
@@ -344,7 +338,6 @@ TEST(Executor, UpdatePrimaryKeyRelocatesRow)
     db.Run("INSERT INTO t VALUES (2, 200)");
 
     EXPECT_EQ(db.Run("UPDATE t SET id = 5 WHERE id = 1").message, "1 row(s) updated");
-    // The row genuinely moved to rowid 5 (ordering follows the tree key).
     EXPECT_EQ(db.Query("SELECT id, n FROM t"), "id=2,n=200 | id=5,n=100");
 
     // The old rowid 1 is now free and reusable...
@@ -364,7 +357,6 @@ TEST(Executor, UpdatePrimaryKeyCollisionRejected)
     db.Run("INSERT INTO t VALUES (1, 10)");
     db.Run("INSERT INTO t VALUES (2, 20)");
 
-    // Moving row 1 onto the occupied rowid 2 must fail, and leave data intact.
     EXPECT_THROW(db.Run("UPDATE t SET id = 2 WHERE id = 1"), SqlError);
     EXPECT_EQ(db.Query("SELECT id, n FROM t"), "id=1,n=10 | id=2,n=20");
 }
@@ -374,7 +366,7 @@ TEST(Executor, UpdatePrimaryKeyShiftAndSwap)
     ScopedDb file("exec_pk_shift.swk");
     Db db(file.Path());
     db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
-    for (int i = 1; i <= 3; ++i) {
+    for (int i = 1; i <= 3; i++) {
         db.Run("INSERT INTO t VALUES (" + std::to_string(i) + ", " + std::to_string(i * 10) + ")");
     }
     // Shifting every key up by 10 has overlapping source/target ranges but no
@@ -399,4 +391,68 @@ TEST(Executor, LargeIntegerRoundTrip)
     db.Run("INSERT INTO t VALUES (1, 9223372036854775807)"); // INT64_MAX
     EXPECT_EQ(db.Query("SELECT n FROM t WHERE id = 1"),
         "n=9223372036854775807");
+}
+
+TEST(Executor, UpdateWithNoMatchingRowsIsANoop)
+{
+    ScopedDb file("exec_update_noop.swk");
+    Db db(file.Path());
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
+    db.Run("INSERT INTO t VALUES (1, 10)");
+    db.Run("INSERT INTO t VALUES (2, 20)");
+
+    EXPECT_EQ(db.Run("UPDATE t SET n = 999 WHERE id > 100").message, "0 row(s) updated");
+    EXPECT_EQ(db.Query("SELECT id, n FROM t"), "id=1,n=10 | id=2,n=20");
+}
+
+TEST(Executor, DeleteWithNoMatchingRowsIsANoop)
+{
+    ScopedDb file("exec_delete_noop.swk");
+    Db db(file.Path());
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
+    db.Run("INSERT INTO t VALUES (1, 10)");
+    db.Run("INSERT INTO t VALUES (2, 20)");
+
+    EXPECT_EQ(db.Run("DELETE FROM t WHERE id > 100").message, "0 row(s) deleted");
+    EXPECT_EQ(db.Query("SELECT id, n FROM t"), "id=1,n=10 | id=2,n=20");
+}
+
+TEST(Executor, SelectFromEmptyTableReturnsNoRows)
+{
+    ScopedDb file("exec_select_empty.swk");
+    Db db(file.Path());
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
+
+    ExecResult r = db.Run("SELECT * FROM t");
+    EXPECT_TRUE(r.isQuery);
+    EXPECT_TRUE(r.result.rows.empty());
+    ASSERT_EQ(r.result.columns.size(), 2u);
+    EXPECT_EQ(db.Query("SELECT * FROM t"), "");
+}
+
+TEST(Executor, RecreateTableAfterDropStartsEmpty)
+{
+    ScopedDb file("exec_recreate.swk");
+    Db db(file.Path());
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
+    db.Run("INSERT INTO t VALUES (1, 'old')");
+    db.Run("DROP TABLE t");
+
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
+    EXPECT_EQ(db.Query("SELECT * FROM t"), "");
+    db.Run("INSERT INTO t (name) VALUES ('fresh')");
+    EXPECT_EQ(db.Query("SELECT id, name FROM t"), "id=1,name=fresh");
+}
+
+TEST(Executor, IntegerAlwaysComparesBeforeText)
+{
+    ScopedDb file("exec_cross_type.swk");
+    Db db(file.Path());
+    db.Run("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)");
+    db.Run("INSERT INTO t VALUES (1, 5)");
+
+    // Comparisons across types don't throw; integers rank before text.
+    EXPECT_EQ(db.Query("SELECT id FROM t WHERE n = 'x'"), "");
+    EXPECT_EQ(db.Query("SELECT id FROM t WHERE n < 'x'"), "id=1");
+    EXPECT_EQ(db.Query("SELECT id FROM t WHERE n > 'x'"), "");
 }

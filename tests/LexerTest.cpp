@@ -1,5 +1,3 @@
-// Tests for the SQL lexer.
-
 #include "Swickle/Lexer.h"
 #include "Swickle/SqlError.h"
 
@@ -44,10 +42,10 @@ TEST(Lexer, SelectStatement)
 TEST(Lexer, KeywordsAreCaseInsensitiveButIdentifiersPreserved)
 {
     std::vector<Token> tokens = Tokenize("SeLeCt Users");
-    ASSERT_EQ(tokens.size(), 3u); // select, identifier, end
+    ASSERT_EQ(tokens.size(), 3u);
     EXPECT_EQ(tokens[0].type, TokenType::k_Select);
     EXPECT_EQ(tokens[1].type, TokenType::k_Identifier);
-    EXPECT_EQ(tokens[1].text, "Users"); // Original case kept.
+    EXPECT_EQ(tokens[1].text, "Users");
 }
 
 TEST(Lexer, IntegerLiteralCarriesValue)
@@ -104,6 +102,20 @@ TEST(Lexer, InsertStatement)
             TokenType::k_Identifier, TokenType::k_Values, TokenType::k_LParen,
             TokenType::k_Integer, TokenType::k_Comma, TokenType::k_String,
             TokenType::k_RParen }));
+}
+
+TEST(Lexer, WhitespaceVariantsAreSkippedBetweenTokens)
+{
+    EXPECT_EQ(Types("SELECT\t*\nFROM\r\nusers"),
+        (std::vector<TokenType> { TokenType::k_Select, TokenType::k_Star,
+            TokenType::k_From, TokenType::k_Identifier }));
+}
+
+TEST(Lexer, WhitespaceOnlyInputYieldsOnlyEnd)
+{
+    std::vector<Token> tokens = Tokenize("   \t\n  ");
+    ASSERT_EQ(tokens.size(), 1u);
+    EXPECT_EQ(tokens.back().type, TokenType::k_End);
 }
 
 TEST(Lexer, UnterminatedStringThrows)

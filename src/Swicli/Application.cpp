@@ -29,12 +29,11 @@ void PrintHelp()
                  "  /exit     quit\n";
 }
 
-// Print a SELECT result as an aligned text table.
 void PrintResultSet(const Swickle::ResultSet& rs)
 {
     const std::size_t ncols = rs.columns.size();
     std::vector<std::size_t> width(ncols);
-    for (std::size_t c = 0; c < ncols; ++c) {
+    for (std::size_t c = 0; c < ncols; c++) {
         width[c] = rs.columns[c].size();
     }
     std::vector<std::vector<std::string>> cells;
@@ -42,7 +41,7 @@ void PrintResultSet(const Swickle::ResultSet& rs)
     for (const auto& row : rs.rows) {
         std::vector<std::string> line;
         line.reserve(ncols);
-        for (std::size_t c = 0; c < ncols; ++c) {
+        for (std::size_t c = 0; c < ncols; c++) {
             std::string text = row[c].ToString();
             width[c] = std::max(width[c], text.size());
             line.push_back(std::move(text));
@@ -51,7 +50,7 @@ void PrintResultSet(const Swickle::ResultSet& rs)
     }
 
     auto printRow = [&](const std::vector<std::string>& row) {
-        for (std::size_t c = 0; c < ncols; ++c) {
+        for (std::size_t c = 0; c < ncols; c++) {
             if (c) {
                 std::cout << " | ";
             }
@@ -62,7 +61,7 @@ void PrintResultSet(const Swickle::ResultSet& rs)
     };
 
     printRow(rs.columns);
-    for (std::size_t c = 0; c < ncols; ++c) {
+    for (std::size_t c = 0; c < ncols; c++) {
         if (c) {
             std::cout << "-+-";
         }
@@ -76,7 +75,6 @@ void PrintResultSet(const Swickle::ResultSet& rs)
               << ")\n";
 }
 
-// Trim leading/trailing whitespace.
 std::string Trim(const std::string& s)
 {
     std::size_t begin = s.find_first_not_of(" \t\r\n");
@@ -127,7 +125,7 @@ int Application::Run(int argc, char** argv)
         std::cout << (buffer.empty() ? prompt + "> " : std::string("   ...> "));
         if (!std::getline(std::cin, line)) {
             std::cout << std::endl;
-            break; // EOF.
+            break;
         }
 
         // REPL meta-commands are only recognised at the start of a statement.
@@ -151,7 +149,6 @@ int Application::Run(int argc, char** argv)
             }
         }
 
-        // Accumulate SQL until a ';' terminates the statement.
         if (!buffer.empty()) {
             buffer += ' ';
         }

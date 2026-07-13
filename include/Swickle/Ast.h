@@ -12,8 +12,6 @@
 
 namespace Swickle {
 
-// ---- Expressions (used in WHERE, SET, and INSERT values) ----
-
 enum class BinaryOp {
     k_Add,
     k_Sub,
@@ -30,7 +28,7 @@ enum class BinaryOp {
 };
 
 enum class UnaryOp {
-    k_Neg, // unary minus
+    k_Neg,
     k_Not,
 };
 
@@ -41,8 +39,6 @@ enum class ExprKind {
     k_Binary,
 };
 
-// Expressions form a tree of owning pointers. `kind` lets the executor dispatch
-// with a static_cast instead of RTTI.
 struct Expr {
     explicit Expr(ExprKind k)
         : kind(k)
@@ -96,12 +92,10 @@ struct BinaryExpr : Expr {
     ExprPtr right;
 };
 
-// ---- Statements ----
-
 struct CreateTableStmt {
     std::string table;
     std::vector<Column> columns;
-    std::optional<std::string> primaryKey; // column declared INTEGER PRIMARY KEY
+    std::optional<std::string> primaryKey;
 };
 
 struct InsertStmt {
@@ -111,7 +105,7 @@ struct InsertStmt {
 };
 
 struct SelectStmt {
-    bool star = false;                // SELECT *
+    bool star = false;
     std::vector<std::string> columns; // used when !star
     std::string table;
     ExprPtr where; // may be null

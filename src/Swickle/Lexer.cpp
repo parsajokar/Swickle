@@ -10,52 +10,52 @@ namespace Swickle {
 
 namespace {
 
-    // Lowercased keyword -> token type. Anything not here is an identifier.
-    const std::unordered_map<std::string, TokenType>& Keywords()
-    {
-        static const std::unordered_map<std::string, TokenType> s_Keywords = {
-            { "create", TokenType::k_Create },
-            { "table", TokenType::k_Table },
-            { "insert", TokenType::k_Insert },
-            { "into", TokenType::k_Into },
-            { "values", TokenType::k_Values },
-            { "select", TokenType::k_Select },
-            { "from", TokenType::k_From },
-            { "where", TokenType::k_Where },
-            { "update", TokenType::k_Update },
-            { "set", TokenType::k_Set },
-            { "delete", TokenType::k_Delete },
-            { "drop", TokenType::k_Drop },
-            { "and", TokenType::k_And },
-            { "or", TokenType::k_Or },
-            { "not", TokenType::k_Not },
-            { "null", TokenType::k_Null },
-            { "integer", TokenType::k_KwInteger },
-            { "text", TokenType::k_KwText },
-            { "primary", TokenType::k_Primary },
-            { "key", TokenType::k_Key },
-        };
-        return s_Keywords;
-    }
+// Lowercased keyword -> token type. Anything not here is an identifier.
+const std::unordered_map<std::string, TokenType>& Keywords()
+{
+    static const std::unordered_map<std::string, TokenType> s_Keywords = {
+        { "create", TokenType::k_Create },
+        { "table", TokenType::k_Table },
+        { "insert", TokenType::k_Insert },
+        { "into", TokenType::k_Into },
+        { "values", TokenType::k_Values },
+        { "select", TokenType::k_Select },
+        { "from", TokenType::k_From },
+        { "where", TokenType::k_Where },
+        { "update", TokenType::k_Update },
+        { "set", TokenType::k_Set },
+        { "delete", TokenType::k_Delete },
+        { "drop", TokenType::k_Drop },
+        { "and", TokenType::k_And },
+        { "or", TokenType::k_Or },
+        { "not", TokenType::k_Not },
+        { "null", TokenType::k_Null },
+        { "integer", TokenType::k_KwInteger },
+        { "text", TokenType::k_KwText },
+        { "primary", TokenType::k_Primary },
+        { "key", TokenType::k_Key },
+    };
+    return s_Keywords;
+}
 
-    std::string ToLower(const std::string& s)
-    {
-        std::string out = s;
-        for (char& c : out) {
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
-        return out;
+std::string ToLower(const std::string& s)
+{
+    std::string out = s;
+    for (char& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
+    return out;
+}
 
-    bool IsIdentStart(char c)
-    {
-        return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
-    }
+bool IsIdentStart(char c)
+{
+    return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+}
 
-    bool IsIdentPart(char c)
-    {
-        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
-    }
+bool IsIdentPart(char c)
+{
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
 
 } // namespace
 
@@ -73,16 +73,15 @@ std::vector<Token> Tokenize(const std::string& sql)
         char c = sql[i];
 
         if (std::isspace(static_cast<unsigned char>(c))) {
-            ++i;
+            i++;
             continue;
         }
 
         std::size_t start = i;
 
-        // Identifiers and keywords.
         if (IsIdentStart(c)) {
             while (i < n && IsIdentPart(sql[i])) {
-                ++i;
+                i++;
             }
             std::string word = sql.substr(start, i - start);
             auto it = Keywords().find(ToLower(word));
@@ -94,10 +93,9 @@ std::vector<Token> Tokenize(const std::string& sql)
             continue;
         }
 
-        // Integer literals.
         if (std::isdigit(static_cast<unsigned char>(c))) {
             while (i < n && std::isdigit(static_cast<unsigned char>(sql[i]))) {
-                ++i;
+                i++;
             }
             std::string digits = sql.substr(start, i - start);
             Token tok { TokenType::k_Integer, digits, 0, start };
@@ -112,7 +110,7 @@ std::vector<Token> Tokenize(const std::string& sql)
 
         // String literals: '...', with '' meaning a literal single quote.
         if (c == '\'') {
-            ++i;
+            i++;
             std::string value;
             bool closed = false;
             while (i < n) {
@@ -122,12 +120,12 @@ std::vector<Token> Tokenize(const std::string& sql)
                         i += 2;
                         continue;
                     }
-                    ++i;
+                    i++;
                     closed = true;
                     break;
                 }
                 value.push_back(sql[i]);
-                ++i;
+                i++;
             }
             if (!closed) {
                 throw SqlError("unterminated string literal");
@@ -136,43 +134,42 @@ std::vector<Token> Tokenize(const std::string& sql)
             continue;
         }
 
-        // Operators and punctuation.
         switch (c) {
         case '(':
             push(TokenType::k_LParen, "(", start);
-            ++i;
+            i++;
             continue;
         case ')':
             push(TokenType::k_RParen, ")", start);
-            ++i;
+            i++;
             continue;
         case ',':
             push(TokenType::k_Comma, ",", start);
-            ++i;
+            i++;
             continue;
         case ';':
             push(TokenType::k_Semicolon, ";", start);
-            ++i;
+            i++;
             continue;
         case '*':
             push(TokenType::k_Star, "*", start);
-            ++i;
+            i++;
             continue;
         case '+':
             push(TokenType::k_Plus, "+", start);
-            ++i;
+            i++;
             continue;
         case '-':
             push(TokenType::k_Minus, "-", start);
-            ++i;
+            i++;
             continue;
         case '/':
             push(TokenType::k_Slash, "/", start);
-            ++i;
+            i++;
             continue;
         case '=':
             push(TokenType::k_Eq, "=", start);
-            ++i;
+            i++;
             continue;
         case '<':
             if (i + 1 < n && sql[i + 1] == '=') {
@@ -183,7 +180,7 @@ std::vector<Token> Tokenize(const std::string& sql)
                 i += 2;
             } else {
                 push(TokenType::k_Lt, "<", start);
-                ++i;
+                i++;
             }
             continue;
         case '>':
@@ -192,7 +189,7 @@ std::vector<Token> Tokenize(const std::string& sql)
                 i += 2;
             } else {
                 push(TokenType::k_Gt, ">", start);
-                ++i;
+                i++;
             }
             continue;
         case '!':

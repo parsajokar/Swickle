@@ -9,7 +9,7 @@ namespace Swickle {
 
 int ColumnIndex(const std::vector<Column>& cols, const std::string& name)
 {
-    for (std::size_t i = 0; i < cols.size(); ++i) {
+    for (std::size_t i = 0; i < cols.size(); i++) {
         if (cols[i].name == name) {
             return static_cast<int>(i);
         }
@@ -23,7 +23,7 @@ std::optional<bool> Truthy(const Value& v)
 {
     switch (v.Type()) {
     case ValueType::k_Null:
-        return std::nullopt; // unknown
+        return std::nullopt;
     case ValueType::k_Integer:
         return v.AsInteger() != 0;
     case ValueType::k_Text:
@@ -41,8 +41,10 @@ int Compare(const Value& a, const Value& b)
         return rank(a) < rank(b) ? -1 : 1;
     }
     if (a.Type() == ValueType::k_Integer) {
-        if (a.AsInteger() < b.AsInteger()) return -1;
-        if (a.AsInteger() > b.AsInteger()) return 1;
+        if (a.AsInteger() < b.AsInteger())
+            return -1;
+        if (a.AsInteger() > b.AsInteger())
+            return 1;
         return 0;
     }
     int c = a.AsText().compare(b.AsText());
@@ -60,9 +62,12 @@ Value EvalArith(BinaryOp op, const Value& a, const Value& b)
     std::int64_t x = a.AsInteger();
     std::int64_t y = b.AsInteger();
     switch (op) {
-    case BinaryOp::k_Add: return Value::Integer(x + y);
-    case BinaryOp::k_Sub: return Value::Integer(x - y);
-    case BinaryOp::k_Mul: return Value::Integer(x * y);
+    case BinaryOp::k_Add:
+        return Value::Integer(x + y);
+    case BinaryOp::k_Sub:
+        return Value::Integer(x - y);
+    case BinaryOp::k_Mul:
+        return Value::Integer(x * y);
     case BinaryOp::k_Div:
         if (y == 0) {
             throw SqlError("division by zero");
@@ -76,18 +81,31 @@ Value EvalArith(BinaryOp op, const Value& a, const Value& b)
 Value EvalCompare(BinaryOp op, const Value& a, const Value& b)
 {
     if (a.IsNull() || b.IsNull()) {
-        return Value::Null(); // NULL comparisons are unknown.
+        return Value::Null();
     }
     int c = Compare(a, b);
     bool r = false;
     switch (op) {
-    case BinaryOp::k_Eq: r = c == 0; break;
-    case BinaryOp::k_NotEq: r = c != 0; break;
-    case BinaryOp::k_Lt: r = c < 0; break;
-    case BinaryOp::k_LtEq: r = c <= 0; break;
-    case BinaryOp::k_Gt: r = c > 0; break;
-    case BinaryOp::k_GtEq: r = c >= 0; break;
-    default: throw SqlError("not a comparison operator");
+    case BinaryOp::k_Eq:
+        r = c == 0;
+        break;
+    case BinaryOp::k_NotEq:
+        r = c != 0;
+        break;
+    case BinaryOp::k_Lt:
+        r = c < 0;
+        break;
+    case BinaryOp::k_LtEq:
+        r = c <= 0;
+        break;
+    case BinaryOp::k_Gt:
+        r = c > 0;
+        break;
+    case BinaryOp::k_GtEq:
+        r = c >= 0;
+        break;
+    default:
+        throw SqlError("not a comparison operator");
     }
     return Value::Integer(r ? 1 : 0);
 }
@@ -100,12 +118,16 @@ Value EvalBinary(const BinaryExpr* b, const std::vector<Column>& cols,
         std::optional<bool> l = Truthy(Eval(b->left.get(), cols, row));
         std::optional<bool> r = Truthy(Eval(b->right.get(), cols, row));
         if (b->op == BinaryOp::k_And) {
-            if (l == false || r == false) return Value::Integer(0);
-            if (!l || !r) return Value::Null();
+            if (l == false || r == false)
+                return Value::Integer(0);
+            if (!l || !r)
+                return Value::Null();
             return Value::Integer(1);
         }
-        if (l == true || r == true) return Value::Integer(1);
-        if (!l || !r) return Value::Null();
+        if (l == true || r == true)
+            return Value::Integer(1);
+        if (!l || !r)
+            return Value::Null();
         return Value::Integer(0);
     }
 
@@ -142,14 +164,16 @@ Value Eval(const Expr* e, const std::vector<Column>& cols,
         const auto* u = static_cast<const UnaryExpr*>(e);
         Value v = Eval(u->operand.get(), cols, row);
         if (u->op == UnaryOp::k_Neg) {
-            if (v.IsNull()) return Value::Null();
+            if (v.IsNull())
+                return Value::Null();
             if (v.Type() != ValueType::k_Integer) {
                 throw SqlError("unary minus requires an integer");
             }
             return Value::Integer(-v.AsInteger());
         }
-        std::optional<bool> t = Truthy(v); // NOT
-        if (!t) return Value::Null();
+        std::optional<bool> t = Truthy(v);
+        if (!t)
+            return Value::Null();
         return Value::Integer(*t ? 0 : 1);
     }
     case ExprKind::k_Binary:

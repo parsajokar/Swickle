@@ -1,6 +1,3 @@
-// Tests for the row record codec: encoding typed column values to bytes and
-// decoding them back.
-
 #include "Swickle/Record.h"
 #include "Swickle/Value.h"
 
@@ -59,9 +56,9 @@ TEST(Record, IntegerExtremes)
 TEST(Record, TextEdgeCases)
 {
     std::vector<Value> row = {
-        Value::Text(""),                       // Empty string, not NULL.
-        Value::Text(std::string("a\0b", 3)),   // Embedded NUL byte.
-        Value::Text(std::string(5000, 'x')),   // Larger than a page.
+        Value::Text(""), // Empty string, not NULL.
+        Value::Text(std::string("a\0b", 3)), // Embedded NUL byte.
+        Value::Text(std::string(5000, 'x')), // Larger than a page.
     };
     std::vector<Value> decoded = RoundTrip(row);
     ASSERT_EQ(decoded.size(), 3u);

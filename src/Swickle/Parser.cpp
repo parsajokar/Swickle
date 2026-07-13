@@ -40,7 +40,7 @@ public:
     bool Match(TokenType type)
     {
         if (Check(type)) {
-            ++m_Pos;
+            m_Pos++;
             return true;
         }
         return false;
@@ -58,8 +58,6 @@ public:
 private:
     const Token& Peek() const { return m_Tokens[m_Pos]; }
     bool Check(TokenType type) const { return Peek().type == type; }
-
-    // ---- Statements ----
 
     CreateTableStmt ParseCreateTable()
     {
@@ -172,8 +170,6 @@ private:
         return stmt;
     }
 
-    // ---- Expressions, lowest precedence first ----
-
     ExprPtr ParseExpr() { return ParseOr(); }
 
     ExprPtr ParseOr()
@@ -231,7 +227,7 @@ private:
             default:
                 return left;
             }
-            ++m_Pos;
+            m_Pos++;
             left = std::make_unique<BinaryExpr>(op, std::move(left),
                 ParseAdditive());
         }
@@ -275,7 +271,7 @@ private:
             return std::make_unique<UnaryExpr>(UnaryOp::k_Neg, ParseUnary());
         }
         if (Match(TokenType::k_Plus)) {
-            return ParseUnary(); // Unary plus is a no-op.
+            return ParseUnary();
         }
         return ParsePrimary();
     }
@@ -285,19 +281,19 @@ private:
         const Token& tok = Peek();
         switch (tok.type) {
         case TokenType::k_Integer:
-            ++m_Pos;
+            m_Pos++;
             return std::make_unique<LiteralExpr>(Value::Integer(tok.intValue));
         case TokenType::k_String:
-            ++m_Pos;
+            m_Pos++;
             return std::make_unique<LiteralExpr>(Value::Text(tok.text));
         case TokenType::k_Null:
-            ++m_Pos;
+            m_Pos++;
             return std::make_unique<LiteralExpr>(Value::Null());
         case TokenType::k_Identifier:
-            ++m_Pos;
+            m_Pos++;
             return std::make_unique<ColumnExpr>(tok.text);
         case TokenType::k_LParen: {
-            ++m_Pos;
+            m_Pos++;
             ExprPtr inner = ParseExpr();
             Expect(TokenType::k_RParen, "')'");
             return inner;
@@ -317,7 +313,7 @@ Statement ParseStatement(const std::string& sql)
 {
     Parser parser(Tokenize(sql));
     Statement stmt = parser.ParseStatement();
-    parser.Match(TokenType::k_Semicolon); // Optional trailing ';'.
+    parser.Match(TokenType::k_Semicolon);
     parser.Expect(TokenType::k_End, "end of statement");
     return stmt;
 }

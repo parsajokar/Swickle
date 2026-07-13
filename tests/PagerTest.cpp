@@ -1,37 +1,32 @@
-// Round-trip tests for the Pager: allocate pages, write patterns, close,
-// reopen, and confirm everything (including the meta page's root and page
-// count) survived.
-
 #include "Swickle/Pager.h"
 
 #include <gtest/gtest.h>
 
 #include "TestSupport.h"
 
+#include <algorithm>
 #include <string>
 
 using namespace Swickle;
 
 namespace {
 
-// Fill a page with a deterministic pattern derived from a seed.
 void FillPattern(Page& page, std::uint8_t seed)
 {
-    for (std::size_t i = 0; i < k_PageSize; ++i) {
+    for (std::size_t i = 0; i < k_PageSize; i++) {
         page[i] = static_cast<std::byte>((seed + i) & 0xFF);
     }
 }
 
 bool MatchesPattern(const Page& page, std::uint8_t seed)
 {
-    for (std::size_t i = 0; i < k_PageSize; ++i) {
+    for (std::size_t i = 0; i < k_PageSize; i++) {
         if (page[i] != static_cast<std::byte>((seed + i) & 0xFF)) {
             return false;
         }
     }
     return true;
 }
-
 
 } // namespace
 
@@ -52,7 +47,7 @@ TEST(Pager, AllocatesSequentiallyAndSkipsMetaPage)
     PageNo first = pager.AllocatePage();
     PageNo second = pager.AllocatePage();
 
-    EXPECT_NE(first, k_InvalidPage); // Page 0 is reserved for meta.
+    EXPECT_NE(first, k_InvalidPage);
     EXPECT_EQ(second, first + 1);
 }
 
@@ -69,11 +64,10 @@ TEST(Pager, FreedPagesAreReusedInsteadOfGrowing)
     // Free two; the next allocations must reuse them (LIFO) without growing.
     pager.FreePage(b);
     pager.FreePage(c);
-    EXPECT_EQ(pager.AllocatePage(), c); // Last freed, first reused.
+    EXPECT_EQ(pager.AllocatePage(), c);
     EXPECT_EQ(pager.AllocatePage(), b);
-    EXPECT_EQ(pager.PageCount(), countAfterThree); // No file growth.
+    EXPECT_EQ(pager.PageCount(), countAfterThree);
 
-    // Free list now empty again -> a fresh allocation grows the file.
     PageNo d = pager.AllocatePage();
     EXPECT_EQ(d, countAfterThree);
     EXPECT_EQ(pager.PageCount(), countAfterThree + 1);
@@ -96,9 +90,8 @@ TEST(Pager, FreeListSurvivesReopen)
     }
     {
         Pager pager(db.Path());
-        // The freed page must still be first in line after reopen.
         EXPECT_EQ(pager.AllocatePage(), freed);
-        EXPECT_EQ(pager.PageCount(), countBefore); // Reused, not grown.
+        EXPECT_EQ(pager.PageCount(), countBefore);
     }
 }
 
@@ -109,7 +102,6 @@ TEST(Pager, PersistsPagesAndRootAcrossReopen)
     PageNo first = k_InvalidPage;
     PageNo second = k_InvalidPage;
 
-    // Session 1: allocate, write patterns, record the root.
     {
         Pager pager(db.Path());
         first = pager.AllocatePage();
@@ -126,7 +118,6 @@ TEST(Pager, PersistsPagesAndRootAcrossReopen)
         pager.Flush();
     }
 
-    // Session 2: reopen and verify everything survived.
     {
         Pager pager(db.Path());
         ASSERT_TRUE(pager.IsOpen());
@@ -144,4 +135,27 @@ TEST(Pager, PersistsPagesAndRootAcrossReopen)
         PageNo third = pager.AllocatePage();
         EXPECT_EQ(third, second + 1);
     }
+}
+
+TEST(Pager, ReadingBeyondEndOfFileLeavesAZeroedBufferZeroed)
+{
+    ScopedDb db("pager_read_eof.swk");
+    Pager pager(db.Path());
+
+    // A short read past EOF must not put the stream in a state that later
+    // reads/writes can't recover from.
+    Page page {};
+    pager.ReadPage(50, page);
+    for (std::byte b : page) {
+        ASSERT_EQ(b, std::byte { 0 });
+    }
+
+    PageNo no = pager.AllocatePage();
+    Page written {};
+    FillPattern(written, 0x77);
+    pager.WritePage(no, written);
+
+    Page readBack {};
+    pager.ReadPage(no, readBack);
+    EXPECT_TRUE(std::equal(written.begin(), written.end(), readBack.begin()));
 }

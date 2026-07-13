@@ -6,10 +6,6 @@ namespace Swickle {
 
 namespace {
 
-// --- Minimal little-endian record codec for catalog entries. A fuller record
-// codec for table rows arrives with the query engine; this covers the fixed
-// shape of a TableInfo. ---
-
 void PutU16(std::vector<std::byte>& buf, std::uint16_t v)
 {
     buf.push_back(static_cast<std::byte>(v & 0xFF));
@@ -18,14 +14,14 @@ void PutU16(std::vector<std::byte>& buf, std::uint16_t v)
 
 void PutU32(std::vector<std::byte>& buf, std::uint32_t v)
 {
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 4; i++) {
         buf.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
     }
 }
 
 void PutU64(std::vector<std::byte>& buf, std::uint64_t v)
 {
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; i++) {
         buf.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
     }
 }
@@ -37,7 +33,6 @@ void PutStr(std::vector<std::byte>& buf, const std::string& s)
     buf.insert(buf.end(), p, p + s.size());
 }
 
-// Sequential reader over a byte span.
 class Reader {
 public:
     explicit Reader(std::span<const std::byte> bytes)
@@ -56,7 +51,7 @@ public:
     std::uint32_t U32()
     {
         std::uint32_t v = 0;
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 4; i++) {
             v |= static_cast<std::uint32_t>(m_Bytes[m_Pos + i]) << (8 * i);
         }
         m_Pos += 4;
@@ -66,7 +61,7 @@ public:
     std::uint64_t U64()
     {
         std::uint64_t v = 0;
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 8; i++) {
             v |= static_cast<std::uint64_t>(m_Bytes[m_Pos + i]) << (8 * i);
         }
         m_Pos += 8;
@@ -117,7 +112,7 @@ TableInfo DecodeTable(std::uint64_t id, std::span<const std::byte> bytes)
     t.nextRowid = r.U64();
     std::uint16_t n = r.U16();
     t.columns.reserve(n);
-    for (std::uint16_t i = 0; i < n; ++i) {
+    for (std::uint16_t i = 0; i < n; i++) {
         Column c;
         c.name = r.Str();
         c.type = static_cast<ColumnType>(r.U8());
@@ -146,10 +141,9 @@ std::optional<TableInfo> Catalog::CreateTable(const std::string& name,
     const std::vector<Column>& columns, const std::optional<std::string>& primaryKey)
 {
     if (FindTable(name)) {
-        return std::nullopt; // Name already in use.
+        return std::nullopt;
     }
 
-    // Assign the next free id (one past the current maximum).
     std::uint64_t id = 1;
     for (BTreeCursor c = m_Tree.SeekFirst(); c.Valid(); c.Next()) {
         if (c.CurrentKey() >= id) {
@@ -160,7 +154,7 @@ std::optional<TableInfo> Catalog::CreateTable(const std::string& name,
     TableInfo info;
     info.id = id;
     info.name = name;
-    info.root = k_InvalidPage; // Empty table -> no data tree yet.
+    info.root = k_InvalidPage;
     info.nextRowid = 1;
     info.columns = columns;
     info.primaryKey = primaryKey;
@@ -185,7 +179,7 @@ std::optional<TableInfo> Catalog::FindTable(const std::string& name)
 void Catalog::UpdateTable(const TableInfo& info)
 {
     std::vector<std::byte> record = EncodeTable(info);
-    m_Tree.Insert(info.id, record); // Overwrites the existing entry.
+    m_Tree.Insert(info.id, record);
     PersistRoot();
 }
 

@@ -10,22 +10,17 @@
 
 namespace Swickle {
 
-// The rows and column headers produced by a SELECT.
 struct ResultSet {
     std::vector<std::string> columns;
     std::vector<std::vector<Value>> rows;
 };
 
-// The outcome of executing one statement. `isQuery` is true only for SELECT, in
-// which case `result` holds the rows; otherwise `message` describes the effect.
 struct ExecResult {
     bool isQuery = false;
     ResultSet result;
     std::string message;
 };
 
-// Executes parsed statements against a catalog and its data trees. Throws
-// SqlError for semantic problems (no such table/column, type errors, etc.).
 class Executor {
 public:
     Executor(Pager& pager, Catalog& catalog)

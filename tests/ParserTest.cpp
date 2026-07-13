@@ -1,7 +1,5 @@
-// Tests for the SQL parser.
-
-#include "Swickle/Ast.h"
 #include "Swickle/Parser.h"
+#include "Swickle/Ast.h"
 #include "Swickle/SqlError.h"
 
 #include <gtest/gtest.h>
@@ -16,18 +14,30 @@ namespace {
 const char* OpText(BinaryOp op)
 {
     switch (op) {
-    case BinaryOp::k_Add: return "+";
-    case BinaryOp::k_Sub: return "-";
-    case BinaryOp::k_Mul: return "*";
-    case BinaryOp::k_Div: return "/";
-    case BinaryOp::k_Eq: return "=";
-    case BinaryOp::k_NotEq: return "<>";
-    case BinaryOp::k_Lt: return "<";
-    case BinaryOp::k_LtEq: return "<=";
-    case BinaryOp::k_Gt: return ">";
-    case BinaryOp::k_GtEq: return ">=";
-    case BinaryOp::k_And: return "AND";
-    case BinaryOp::k_Or: return "OR";
+    case BinaryOp::k_Add:
+        return "+";
+    case BinaryOp::k_Sub:
+        return "-";
+    case BinaryOp::k_Mul:
+        return "*";
+    case BinaryOp::k_Div:
+        return "/";
+    case BinaryOp::k_Eq:
+        return "=";
+    case BinaryOp::k_NotEq:
+        return "<>";
+    case BinaryOp::k_Lt:
+        return "<";
+    case BinaryOp::k_LtEq:
+        return "<=";
+    case BinaryOp::k_Gt:
+        return ">";
+    case BinaryOp::k_GtEq:
+        return ">=";
+    case BinaryOp::k_And:
+        return "AND";
+    case BinaryOp::k_Or:
+        return "OR";
     }
     return "?";
 }
@@ -73,6 +83,14 @@ TEST(Parser, CreateTable)
     EXPECT_EQ(c.columns[1].type, ColumnType::k_Text);
     ASSERT_TRUE(c.primaryKey.has_value());
     EXPECT_EQ(*c.primaryKey, "id");
+}
+
+TEST(Parser, CreateTableWithoutPrimaryKey)
+{
+    Statement s = ParseStatement("CREATE TABLE t (a INTEGER, b TEXT)");
+    const auto& c = std::get<CreateTableStmt>(s);
+    ASSERT_EQ(c.columns.size(), 2u);
+    EXPECT_FALSE(c.primaryKey.has_value());
 }
 
 TEST(Parser, InsertWithoutColumnList)
@@ -134,6 +152,14 @@ TEST(Parser, DeleteAndDrop)
     EXPECT_EQ(std::get<DropTableStmt>(ParseStatement("DROP TABLE t")).table, "t");
 }
 
+TEST(Parser, DeleteWithoutWhereMatchesEveryRow)
+{
+    Statement s = ParseStatement("DELETE FROM t");
+    const auto& del = std::get<DeleteStmt>(s);
+    EXPECT_EQ(del.table, "t");
+    EXPECT_EQ(del.where, nullptr);
+}
+
 TEST(Parser, ArithmeticPrecedence)
 {
     // Multiplication binds tighter than addition.
@@ -171,8 +197,8 @@ TEST(Parser, TrailingSemicolonAllowed)
 
 TEST(Parser, RejectsGarbageAndTrailingTokens)
 {
-    EXPECT_THROW(ParseStatement("SELCT * FROM t"), SqlError);       // typo
-    EXPECT_THROW(ParseStatement("SELECT * FROM t EXTRA"), SqlError); // trailing
-    EXPECT_THROW(ParseStatement("INSERT INTO t VALUES ("), SqlError); // truncated
-    EXPECT_THROW(ParseStatement("CREATE TABLE t (a FLOAT)"), SqlError); // bad type
+    EXPECT_THROW(ParseStatement("SELCT * FROM t"), SqlError);
+    EXPECT_THROW(ParseStatement("SELECT * FROM t EXTRA"), SqlError);
+    EXPECT_THROW(ParseStatement("INSERT INTO t VALUES ("), SqlError);
+    EXPECT_THROW(ParseStatement("CREATE TABLE t (a FLOAT)"), SqlError);
 }

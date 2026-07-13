@@ -6,22 +6,18 @@ namespace Swickle {
 
 namespace {
 
-// ---- Common header ----
-constexpr std::size_t k_TypeOffset = 0;      // u8
-constexpr std::size_t k_KeyCountOffset = 2;  // u16
+constexpr std::size_t k_TypeOffset = 0; // u8
+constexpr std::size_t k_KeyCountOffset = 2; // u16
 
-// ---- Leaf header ----
-constexpr std::size_t k_NextLeafOffset = 4;         // u32
+constexpr std::size_t k_NextLeafOffset = 4; // u32
 constexpr std::size_t k_CellContentStartOffset = 8; // u16: offset of lowest cell
-constexpr std::size_t k_LeafSlotsOffset = 12;       // start of the slot array
-constexpr std::size_t k_CellHeaderSize = 10;        // key(8) + valueLen(2)
+constexpr std::size_t k_LeafSlotsOffset = 12; // start of the slot array
+constexpr std::size_t k_CellHeaderSize = 10; // key(8) + valueLen(2)
 
-// ---- Internal header ----
-constexpr std::size_t k_FirstChildOffset = 8;    // u32
-constexpr std::size_t k_EntriesOffset = 12;      // start of (key,child) entries
-constexpr std::size_t k_EntrySize = 12;          // key(8) + child(4)
+constexpr std::size_t k_FirstChildOffset = 8; // u32
+constexpr std::size_t k_EntriesOffset = 12; // start of (key,child) entries
+constexpr std::size_t k_EntrySize = 12; // key(8) + child(4)
 
-// Little-endian serialisation helpers over a raw page.
 void PutU16(Page& p, std::size_t off, std::uint16_t v)
 {
     p[off + 0] = static_cast<std::byte>(v & 0xFF);
@@ -36,7 +32,7 @@ std::uint16_t GetU16(const Page& p, std::size_t off)
 
 void PutU32(Page& p, std::size_t off, std::uint32_t v)
 {
-    for (std::size_t i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < 4; i++) {
         p[off + i] = static_cast<std::byte>((v >> (8 * i)) & 0xFF);
     }
 }
@@ -44,7 +40,7 @@ void PutU32(Page& p, std::size_t off, std::uint32_t v)
 std::uint32_t GetU32(const Page& p, std::size_t off)
 {
     std::uint32_t v = 0;
-    for (std::size_t i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < 4; i++) {
         v |= static_cast<std::uint32_t>(p[off + i]) << (8 * i);
     }
     return v;
@@ -52,7 +48,7 @@ std::uint32_t GetU32(const Page& p, std::size_t off)
 
 void PutU64(Page& p, std::size_t off, std::uint64_t v)
 {
-    for (std::size_t i = 0; i < 8; ++i) {
+    for (std::size_t i = 0; i < 8; i++) {
         p[off + i] = static_cast<std::byte>((v >> (8 * i)) & 0xFF);
     }
 }
@@ -60,7 +56,7 @@ void PutU64(Page& p, std::size_t off, std::uint64_t v)
 std::uint64_t GetU64(const Page& p, std::size_t off)
 {
     std::uint64_t v = 0;
-    for (std::size_t i = 0; i < 8; ++i) {
+    for (std::size_t i = 0; i < 8; i++) {
         v |= static_cast<std::uint64_t>(p[off + i]) << (8 * i);
     }
     return v;
@@ -134,8 +130,6 @@ bool Node::FindKey(Key key, std::uint16_t& index) const
     return false;
 }
 
-// ---- Leaf ----
-
 PageNo Node::NextLeaf() const
 {
     return GetU32(m_Page, k_NextLeafOffset);
@@ -164,7 +158,7 @@ std::size_t Node::LeafUsedBytes() const
 {
     std::uint16_t count = KeyCount();
     std::size_t used = k_LeafSlotsOffset + static_cast<std::size_t>(count) * 2;
-    for (std::uint16_t i = 0; i < count; ++i) {
+    for (std::uint16_t i = 0; i < count; i++) {
         used += k_CellHeaderSize + GetU16(m_Page, SlotOffset(i) + 8);
     }
     return used;
@@ -206,8 +200,6 @@ void Node::LeafRemove(std::uint16_t index)
     // The cell's bytes below CellContentStart are now dead space; a later
     // compaction pass reclaims them.
 }
-
-// ---- Internal ----
 
 PageNo Node::ChildAt(std::uint16_t index) const
 {
@@ -265,7 +257,7 @@ std::uint16_t Node::FindChild(Key key) const
     std::uint16_t i = 0;
     std::uint16_t count = KeyCount();
     while (i < count && key >= KeyAt(i)) {
-        ++i;
+        i++;
     }
     return i;
 }

@@ -6,15 +6,12 @@
 
 namespace Swickle {
 
-// The runtime type of a single cell. Mirrors ColumnType but adds Null, which
-// any column may hold regardless of its declared type.
 enum class ValueType : std::uint8_t {
     k_Null = 0,
     k_Integer = 1,
     k_Text = 2,
 };
 
-// A single SQL value: NULL, a 64-bit signed integer, or text.
 class Value {
 public:
     Value()
@@ -45,7 +42,6 @@ public:
     std::int64_t AsInteger() const { return m_Int; }
     const std::string& AsText() const { return m_Text; }
 
-    // Human-readable form for display (NULL renders as "NULL").
     std::string ToString() const
     {
         switch (m_Type) {

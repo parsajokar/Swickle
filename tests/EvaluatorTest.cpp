@@ -1,9 +1,6 @@
-// Unit tests for the expression evaluator in isolation from storage: build
-// small Expr trees by hand and evaluate them against a fixed schema/row.
-
+#include "Swickle/Evaluator.h"
 #include "Swickle/Ast.h"
 #include "Swickle/Column.h"
-#include "Swickle/Evaluator.h"
 #include "Swickle/SqlError.h"
 #include "Swickle/Value.h"
 
@@ -71,10 +68,10 @@ TEST(Evaluator, Arithmetic)
 {
     EXPECT_EQ(EvalRow(Bin(BinaryOp::k_Add, Int(2), Int(3))).AsInteger(), 5);
     EXPECT_EQ(EvalRow(Bin(BinaryOp::k_Mul, Col("a"), Int(2))).AsInteger(), 10);
-    EXPECT_EQ(EvalRow(Bin(BinaryOp::k_Div, Int(7), Int(2))).AsInteger(), 3); // integer
+    EXPECT_EQ(EvalRow(Bin(BinaryOp::k_Div, Int(7), Int(2))).AsInteger(), 3);
 
-    EXPECT_THROW(EvalRow(Bin(BinaryOp::k_Div, Int(1), Int(0))), SqlError);   // by zero
-    EXPECT_THROW(EvalRow(Bin(BinaryOp::k_Add, Txt("x"), Int(1))), SqlError); // on text
+    EXPECT_THROW(EvalRow(Bin(BinaryOp::k_Div, Int(1), Int(0))), SqlError);
+    EXPECT_THROW(EvalRow(Bin(BinaryOp::k_Add, Txt("x"), Int(1))), SqlError);
     // NULL propagates through arithmetic instead of throwing.
     EXPECT_TRUE(EvalRow(Bin(BinaryOp::k_Add, Null(), Int(1))).IsNull());
 }
@@ -115,12 +112,12 @@ TEST(Evaluator, WherePassesOnlyOnDefiniteTrue)
     const std::vector<Column>& cols = Schema();
     std::vector<Value> row = Row();
 
-    EXPECT_TRUE(WherePasses(nullptr, cols, row)); // no filter matches all
+    EXPECT_TRUE(WherePasses(nullptr, cols, row));
 
     ExprPtr t = Int(1);
     ExprPtr f = Int(0);
     ExprPtr n = Null();
     EXPECT_TRUE(WherePasses(t.get(), cols, row));
     EXPECT_FALSE(WherePasses(f.get(), cols, row));
-    EXPECT_FALSE(WherePasses(n.get(), cols, row)); // unknown is not a pass
+    EXPECT_FALSE(WherePasses(n.get(), cols, row));
 }

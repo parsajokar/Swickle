@@ -14,7 +14,6 @@ namespace Swickle {
 
 namespace {
 
-// -1 if the table has no primary key.
 int PrimaryKeyIndex(const TableInfo& info)
 {
     if (!info.primaryKey) {
@@ -29,7 +28,7 @@ std::vector<Value> MaterializeRow(std::span<const std::byte> bytes,
     const TableInfo& info, Key rowid)
 {
     std::vector<Value> row = DecodeRow(bytes);
-    row.resize(info.columns.size()); // Missing trailing columns become NULL.
+    row.resize(info.columns.size());
     int pk = PrimaryKeyIndex(info);
     if (pk >= 0) {
         row[static_cast<std::size_t>(pk)]
@@ -99,7 +98,7 @@ ExecResult Executor::ExecInsert(const InsertStmt& stmt)
         if (stmt.columns->size() != stmt.values.size()) {
             throw SqlError("column count does not match value count");
         }
-        for (std::size_t i = 0; i < stmt.columns->size(); ++i) {
+        for (std::size_t i = 0; i < stmt.columns->size(); i++) {
             int idx = ColumnIndex(cols, (*stmt.columns)[i]);
             if (idx < 0) {
                 throw SqlError("no such column: " + (*stmt.columns)[i]);
@@ -112,7 +111,7 @@ ExecResult Executor::ExecInsert(const InsertStmt& stmt)
                 + std::to_string(cols.size()) + " columns but "
                 + std::to_string(stmt.values.size()) + " values supplied");
         }
-        for (std::size_t i = 0; i < stmt.values.size(); ++i) {
+        for (std::size_t i = 0; i < stmt.values.size(); i++) {
             row[i] = Eval(stmt.values[i].get(), cols, emptyRow);
         }
     }
@@ -128,7 +127,7 @@ ExecResult Executor::ExecInsert(const InsertStmt& stmt)
         } else {
             throw SqlError("primary key '" + *info.primaryKey + "' must be an integer");
         }
-        pkv = Value::Null(); // The PK is the rowid; don't store it twice.
+        pkv = Value::Null();
     } else {
         rowid = info.nextRowid;
     }
@@ -158,7 +157,7 @@ ExecResult Executor::ExecSelect(const SelectStmt& stmt)
     std::vector<int> outIdx;
     ResultSet rs;
     if (stmt.star) {
-        for (std::size_t i = 0; i < cols.size(); ++i) {
+        for (std::size_t i = 0; i < cols.size(); i++) {
             outIdx.push_back(static_cast<int>(i));
             rs.columns.push_back(cols[i].name);
         }
@@ -224,12 +223,11 @@ ExecResult Executor::ExecUpdate(const UpdateStmt& stmt)
             continue;
         }
         std::vector<Value> updated = row; // RHS evaluates against the old row.
-        for (std::size_t i = 0; i < stmt.assignments.size(); ++i) {
+        for (std::size_t i = 0; i < stmt.assignments.size(); i++) {
             updated[static_cast<std::size_t>(targets[i])]
                 = Eval(stmt.assignments[i].second.get(), cols, row);
         }
 
-        // A changed PK value relocates the row to that rowid.
         Key newKey = c.CurrentKey();
         if (pk >= 0) {
             Value& pkv = updated[static_cast<std::size_t>(pk)];

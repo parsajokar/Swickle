@@ -12,14 +12,14 @@ namespace {
 
 void PutU32(std::vector<std::byte>& buf, std::uint32_t v)
 {
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 4; i++) {
         buf.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
     }
 }
 
 void PutU64(std::vector<std::byte>& buf, std::uint64_t v)
 {
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; i++) {
         buf.push_back(static_cast<std::byte>((v >> (8 * i)) & 0xFF));
     }
 }
@@ -27,7 +27,7 @@ void PutU64(std::vector<std::byte>& buf, std::uint64_t v)
 std::uint32_t GetU32(std::span<const std::byte> b, std::size_t& pos)
 {
     std::uint32_t v = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 4; i++) {
         v |= static_cast<std::uint32_t>(b[pos + i]) << (8 * i);
     }
     pos += 4;
@@ -37,7 +37,7 @@ std::uint32_t GetU32(std::span<const std::byte> b, std::size_t& pos)
 std::uint64_t GetU64(std::span<const std::byte> b, std::size_t& pos)
 {
     std::uint64_t v = 0;
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8; i++) {
         v |= static_cast<std::uint64_t>(b[pos + i]) << (8 * i);
     }
     pos += 8;

@@ -7,11 +7,11 @@ namespace Swickle {
 namespace {
 
 // Meta page (page 0) byte layout.
-constexpr std::size_t k_MetaMagicOffset = 0;   // 4 bytes: "SWKL"
+constexpr std::size_t k_MetaMagicOffset = 0; // 4 bytes: "SWKL"
 constexpr std::size_t k_MetaVersionOffset = 4; // 1 byte
-constexpr std::size_t k_MetaPageCountOffset = 8;  // u32
-constexpr std::size_t k_MetaRootOffset = 12;      // u32
-constexpr std::size_t k_MetaFreeHeadOffset = 16;  // u32: head of the free list
+constexpr std::size_t k_MetaPageCountOffset = 8; // u32
+constexpr std::size_t k_MetaRootOffset = 12; // u32
+constexpr std::size_t k_MetaFreeHeadOffset = 16; // u32: head of the free list
 
 // A freed page stores the next free page number in its first 4 bytes.
 constexpr std::size_t k_FreeNextOffset = 0;
@@ -19,10 +19,9 @@ constexpr std::size_t k_FreeNextOffset = 0;
 constexpr char k_Magic[4] = { 'S', 'W', 'K', 'L' };
 constexpr std::uint8_t k_Version = 1;
 
-// Little-endian helpers so the on-disk format is stable across machines.
 void PutU32(Page& page, std::size_t offset, std::uint32_t value)
 {
-    for (std::size_t i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < 4; i++) {
         page[offset + i] = static_cast<std::byte>((value >> (8 * i)) & 0xFF);
     }
 }
@@ -30,7 +29,7 @@ void PutU32(Page& page, std::size_t offset, std::uint32_t value)
 std::uint32_t GetU32(const Page& page, std::size_t offset)
 {
     std::uint32_t value = 0;
-    for (std::size_t i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < 4; i++) {
         value |= static_cast<std::uint32_t>(page[offset + i]) << (8 * i);
     }
     return value;
@@ -40,7 +39,6 @@ std::uint32_t GetU32(const Page& page, std::size_t offset)
 
 Pager::Pager(const std::string& path)
 {
-    // Try to open an existing file for read+write; if that fails, create one.
     m_File.open(path, std::ios::in | std::ios::out | std::ios::binary);
 
     bool created = false;
@@ -53,7 +51,7 @@ Pager::Pager(const std::string& path)
     }
 
     if (!m_File.is_open()) {
-        return; // IsOpen() stays false.
+        return;
     }
 
     m_Open = true;
@@ -67,7 +65,7 @@ Pager::Pager(const std::string& path)
 
 void Pager::InitMeta()
 {
-    m_PageCount = 1; // Just the meta page for now.
+    m_PageCount = 1;
     m_Root = k_InvalidPage;
 
     Page meta {};
@@ -110,27 +108,24 @@ PageNo Pager::AllocatePage()
     Page empty {};
 
     if (m_FreeHead != k_InvalidPage) {
-        // Reuse a freed page: pop it off the free list.
         PageNo no = m_FreeHead;
         Page page {};
         ReadPage(no, page);
         m_FreeHead = GetU32(page, k_FreeNextOffset);
-        WritePage(no, empty); // Hand back a clean, zeroed page.
-        WriteMeta();          // Persist the updated free-list head.
+        WritePage(no, empty);
+        WriteMeta();
         return no;
     }
 
-    // Free list empty: grow the file by one page.
     PageNo no = m_PageCount;
-    ++m_PageCount;
+    m_PageCount++;
     WritePage(no, empty); // Extend the file so the page physically exists.
-    WriteMeta();          // Persist the new page count.
+    WriteMeta();
     return no;
 }
 
 void Pager::FreePage(PageNo no)
 {
-    // Push the page onto the free list: it points at the previous head.
     Page page {};
     PutU32(page, k_FreeNextOffset, m_FreeHead);
     WritePage(no, page);

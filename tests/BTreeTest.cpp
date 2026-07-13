@@ -1,6 +1,3 @@
-// Tests for BTree::Search. Insert isn't built yet, so these hand-assemble
-// trees directly through the Pager + Node to exercise the descend logic.
-
 #include "Swickle/BTree.h"
 #include "Swickle/Node.h"
 #include "Swickle/Pager.h"
@@ -19,8 +16,7 @@ using namespace Swickle;
 
 namespace {
 
-// Build a leaf page from (key, value) pairs (assumed already key-sorted) and
-// return its page number.
+// Assumes rows are already key-sorted.
 PageNo MakeLeaf(Pager& pager, const std::vector<std::pair<Key, std::string>>& rows)
 {
     PageNo no = pager.AllocatePage();
@@ -59,8 +55,8 @@ TEST(BTreeSearch, SingleLeafRoot)
     EXPECT_EQ(ToString(*tree.Search(10)), "ten");
     EXPECT_EQ(ToString(*tree.Search(30)), "thirty");
 
-    EXPECT_FALSE(tree.Search(15).has_value()); // Gap.
-    EXPECT_FALSE(tree.Search(99).has_value()); // Past the end.
+    EXPECT_FALSE(tree.Search(15).has_value());
+    EXPECT_FALSE(tree.Search(99).has_value());
 }
 
 TEST(BTreeSearch, DescendsTwoLevelTree)
@@ -68,7 +64,6 @@ TEST(BTreeSearch, DescendsTwoLevelTree)
     ScopedDb db("btree_twolevel.swk");
     Pager pager(db.Path());
 
-    // Two leaves split at separator 30:  L0 = {10,20},  L1 = {30,40}.
     PageNo left = MakeLeaf(pager, { { 10, "ten" }, { 20, "twenty" } });
     PageNo right = MakeLeaf(pager, { { 30, "thirty" }, { 40, "forty" } });
 
@@ -78,21 +73,18 @@ TEST(BTreeSearch, DescendsTwoLevelTree)
         Node::InitInternal(page);
         Node node(page);
         node.SetFirstChild(left);
-        node.InternalInsert(0, 30, right); // keys < 30 -> left, >= 30 -> right.
+        node.InternalInsert(0, 30, right);
         pager.WritePage(root, page);
     }
 
     BTree tree(pager, root);
-    // Keys living in the left leaf.
     EXPECT_EQ(ToString(*tree.Search(10)), "ten");
     EXPECT_EQ(ToString(*tree.Search(20)), "twenty");
-    // Keys living in the right leaf.
     EXPECT_EQ(ToString(*tree.Search(30)), "thirty");
     EXPECT_EQ(ToString(*tree.Search(40)), "forty");
 
-    // Misses that route to each leaf but find nothing.
-    EXPECT_FALSE(tree.Search(25).has_value()); // -> left leaf
-    EXPECT_FALSE(tree.Search(50).has_value()); // -> right leaf
+    EXPECT_FALSE(tree.Search(25).has_value());
+    EXPECT_FALSE(tree.Search(50).has_value());
 }
 
 TEST(BTreeInsert, IntoEmptyTreeCreatesRootLeaf)
@@ -119,27 +111,24 @@ TEST(BTreeMultiTree, TwoIndependentTreesShareOneFile)
     BTree a(pager);
     BTree b(pager);
 
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         a.Insert(k, Bytes("a" + std::to_string(k)));
         b.Insert(k, Bytes("b" + std::to_string(k)));
     }
 
-    // Distinct roots -> genuinely separate trees.
     EXPECT_NE(a.RootPage(), b.RootPage());
 
-    // Same keys, but each tree returns its own values with no cross-talk.
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         ASSERT_TRUE(a.Search(k).has_value());
         ASSERT_TRUE(b.Search(k).has_value());
         EXPECT_EQ(ToString(*a.Search(k)), "a" + std::to_string(k));
         EXPECT_EQ(ToString(*b.Search(k)), "b" + std::to_string(k));
     }
 
-    // Deleting from one tree leaves the other untouched.
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         a.Delete(k);
     }
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         EXPECT_FALSE(a.Search(k).has_value());
         EXPECT_TRUE(b.Search(k).has_value()) << "b lost key " << k;
     }
@@ -165,10 +154,10 @@ TEST(BTreeCursor, SeekFirstWalksAllKeysInOrder)
     const std::string value(200, 'c');
     const Key n = 500;
     std::vector<Key> order;
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         order.push_back(k);
     }
-    for (std::size_t i = 0; i < order.size(); ++i) {
+    for (std::size_t i = 0; i < order.size(); i++) {
         std::swap(order[i], order[(i * 89 + 11) % order.size()]);
     }
     for (Key k : order) {
@@ -182,7 +171,7 @@ TEST(BTreeCursor, SeekFirstWalksAllKeysInOrder)
     }
 
     ASSERT_EQ(seen.size(), static_cast<std::size_t>(n));
-    for (std::size_t i = 0; i < seen.size(); ++i) {
+    for (std::size_t i = 0; i < seen.size(); i++) {
         EXPECT_EQ(seen[i], static_cast<Key>(i + 1));
     }
 }
@@ -193,29 +182,21 @@ TEST(BTreeCursor, SeekPositionsAtFirstKeyAtOrAfter)
     Pager pager(db.Path());
     BTree tree(pager);
 
-    // Even keys 2,4,...,200 with ~200-byte values.
     const std::string value(200, 's');
     for (Key k = 2; k <= 200; k += 2) {
         tree.Insert(k, Bytes(value));
     }
 
-    // Exact hit.
     EXPECT_EQ(tree.Seek(50).CurrentKey(), 50u);
-    // Gap -> next key up (odd key rounds to next even).
     EXPECT_EQ(tree.Seek(51).CurrentKey(), 52u);
-    // Before the start.
     EXPECT_EQ(tree.Seek(1).CurrentKey(), 2u);
-    // Past the end -> invalid.
     EXPECT_FALSE(tree.Seek(201).Valid());
 
-    // A range scan [100, 150] via Seek + Next.
     std::vector<Key> range;
     for (BTreeCursor c = tree.Seek(100); c.Valid() && c.CurrentKey() <= 150; c.Next()) {
         range.push_back(c.CurrentKey());
     }
-    EXPECT_EQ(range, (std::vector<Key> { 100, 102, 104, 106, 108, 110, 112, 114,
-                         116, 118, 120, 122, 124, 126, 128, 130, 132, 134, 136,
-                         138, 140, 142, 144, 146, 148, 150 }));
+    EXPECT_EQ(range, (std::vector<Key> { 100, 102, 104, 106, 108, 110, 112, 114, 116, 118, 120, 122, 124, 126, 128, 130, 132, 134, 136, 138, 140, 142, 144, 146, 148, 150 }));
 }
 
 TEST(BTreeInsert, ManyKeysInScrambledOrderAreAllFound)
@@ -269,7 +250,6 @@ TEST(BTreeInsert, PersistsAcrossReopen)
     }
 }
 
-// Walk the leaf chain from the leftmost leaf, collecting keys in order.
 std::vector<Key> ScanLeafChain(Pager& pager, PageNo root)
 {
     std::vector<Key> keys;
@@ -278,7 +258,6 @@ std::vector<Key> ScanLeafChain(Pager& pager, PageNo root)
         return keys;
     }
 
-    // Descend leftmost to the first leaf.
     Page page {};
     while (true) {
         pager.ReadPage(no, page);
@@ -289,11 +268,10 @@ std::vector<Key> ScanLeafChain(Pager& pager, PageNo root)
         no = node.ChildAt(0);
     }
 
-    // Follow next-leaf links to the end.
     while (no != k_InvalidPage) {
         pager.ReadPage(no, page);
         Node leaf(page);
-        for (std::uint16_t i = 0; i < leaf.KeyCount(); ++i) {
+        for (std::uint16_t i = 0; i < leaf.KeyCount(); i++) {
             keys.push_back(leaf.KeyAt(i));
         }
         no = leaf.NextLeaf();
@@ -313,7 +291,7 @@ int TreeHeight(Pager& pager, PageNo root)
     while (true) {
         pager.ReadPage(no, page);
         Node node(page);
-        ++height;
+        height++;
         if (node.IsLeaf()) {
             break;
         }
@@ -331,17 +309,15 @@ TEST(BTreeSplit, RootLeafSplitGrowsHeight)
     // ~500-byte values: a handful overflow the single root leaf and force a
     // split, turning the root into an internal node.
     const std::string value(500, 'x');
-    for (Key k = 1; k <= 20; ++k) {
+    for (Key k = 1; k <= 20; k++) {
         ASSERT_NE(tree.Insert(k, Bytes(value)), InsertResult::k_NeedsSplit);
     }
 
-    // Root should now be internal.
     Page root {};
     pager.ReadPage(tree.RootPage(), root);
     EXPECT_FALSE(Node(root).IsLeaf());
 
-    // Every key remains findable through the taller tree.
-    for (Key k = 1; k <= 20; ++k) {
+    for (Key k = 1; k <= 20; k++) {
         ASSERT_TRUE(tree.Search(k).has_value());
     }
 }
@@ -354,11 +330,10 @@ TEST(BTreeSplit, ManySplitsKeepAllKeysAndLeafChainOrdered)
 
     // Insert 300 keys in scrambled order with ~100-byte values -> many leaves.
     std::vector<Key> order;
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         order.push_back(k);
     }
-    // Deterministic scramble.
-    for (std::size_t i = 0; i < order.size(); ++i) {
+    for (std::size_t i = 0; i < order.size(); i++) {
         std::swap(order[i], order[(i * 97 + 13) % order.size()]);
     }
 
@@ -367,16 +342,14 @@ TEST(BTreeSplit, ManySplitsKeepAllKeysAndLeafChainOrdered)
         ASSERT_NE(tree.Insert(k, Bytes(value)), InsertResult::k_NeedsSplit);
     }
 
-    // All keys retrievable.
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
     }
 
-    // The leaf chain must hold all 300 keys in ascending order with no gaps.
     std::vector<Key> scanned = ScanLeafChain(pager, tree.RootPage());
     ASSERT_EQ(scanned.size(), 300u);
     EXPECT_TRUE(std::is_sorted(scanned.begin(), scanned.end()));
-    for (std::size_t i = 0; i < scanned.size(); ++i) {
+    for (std::size_t i = 0; i < scanned.size(); i++) {
         EXPECT_EQ(scanned[i], static_cast<Key>(i + 1));
     }
 }
@@ -393,23 +366,20 @@ TEST(BTreeCascade, InternalSplitsGrowThirdLevelAndKeepAllKeys)
     // without needing tens of thousands of inserts.
     const std::string value(2600, 'q');
     const Key n = 3000;
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         ASSERT_NE(tree.Insert(k, Bytes(value)), InsertResult::k_NeedsSplit);
     }
 
-    // The root internal node must have split at least once (>= 3 levels).
     EXPECT_GE(TreeHeight(pager, tree.RootPage()), 3);
 
-    // Every key survives the cascading splits.
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
     }
 
-    // The leaf chain still holds all keys in order with no gaps.
     std::vector<Key> scanned = ScanLeafChain(pager, tree.RootPage());
     ASSERT_EQ(scanned.size(), static_cast<std::size_t>(n));
     EXPECT_TRUE(std::is_sorted(scanned.begin(), scanned.end()));
-    for (std::size_t i = 0; i < scanned.size(); ++i) {
+    for (std::size_t i = 0; i < scanned.size(); i++) {
         EXPECT_EQ(scanned[i], static_cast<Key>(i + 1));
     }
 }
@@ -421,10 +391,10 @@ TEST(BTreeCascade, ScrambledInsertsBuildTallTreeCorrectly)
     BTree tree(pager);
 
     std::vector<Key> order;
-    for (Key k = 1; k <= 3000; ++k) {
+    for (Key k = 1; k <= 3000; k++) {
         order.push_back(k);
     }
-    for (std::size_t i = 0; i < order.size(); ++i) {
+    for (std::size_t i = 0; i < order.size(); i++) {
         std::swap(order[i], order[(i * 131 + 7) % order.size()]);
     }
 
@@ -436,7 +406,7 @@ TEST(BTreeCascade, ScrambledInsertsBuildTallTreeCorrectly)
     EXPECT_GE(TreeHeight(pager, tree.RootPage()), 3);
     std::vector<Key> scanned = ScanLeafChain(pager, tree.RootPage());
     ASSERT_EQ(scanned.size(), 3000u);
-    for (std::size_t i = 0; i < scanned.size(); ++i) {
+    for (std::size_t i = 0; i < scanned.size(); i++) {
         ASSERT_EQ(scanned[i], static_cast<Key>(i + 1)) << "at position " << i;
     }
 }
@@ -447,11 +417,34 @@ TEST(BTreeDelete, ReturnsFalseForMissingKey)
     Pager pager(db.Path());
     BTree tree(pager);
 
-    EXPECT_FALSE(tree.Delete(1)); // Empty tree.
+    EXPECT_FALSE(tree.Delete(1));
     tree.Insert(1, Bytes("one"));
-    EXPECT_FALSE(tree.Delete(2)); // Present tree, absent key.
+    EXPECT_FALSE(tree.Delete(2));
     EXPECT_TRUE(tree.Delete(1));
     EXPECT_FALSE(tree.Search(1).has_value());
+}
+
+TEST(BTreeDelete, MissingKeyOnMultiLevelTreeLeavesTreeIntact)
+{
+    ScopedDb db("btree_del_missing_tall.swk");
+    Pager pager(db.Path());
+    BTree tree(pager);
+
+    const std::string value(2600, 'k');
+    const Key n = 500;
+    for (Key k = 1; k <= n; k++) {
+        tree.Insert(k, Bytes(value));
+    }
+    int heightBefore = TreeHeight(pager, tree.RootPage());
+    ASSERT_GE(heightBefore, 3);
+
+    EXPECT_FALSE(tree.Delete(n + 1));
+    EXPECT_FALSE(tree.Delete(0));
+
+    EXPECT_EQ(TreeHeight(pager, tree.RootPage()), heightBefore);
+    for (Key k = 1; k <= n; k++) {
+        ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
+    }
 }
 
 TEST(BTreeDelete, RemovesFromSingleLeafRoot)
@@ -460,12 +453,11 @@ TEST(BTreeDelete, RemovesFromSingleLeafRoot)
     Pager pager(db.Path());
     BTree tree(pager);
 
-    for (Key k = 1; k <= 5; ++k) {
+    for (Key k = 1; k <= 5; k++) {
         tree.Insert(k, Bytes("v" + std::to_string(k)));
     }
     EXPECT_TRUE(tree.Delete(3));
     EXPECT_FALSE(tree.Search(3).has_value());
-    // The rest are untouched.
     for (Key k : { 1, 2, 4, 5 }) {
         ASSERT_TRUE(tree.Search(k).has_value());
         EXPECT_EQ(ToString(*tree.Search(k)), "v" + std::to_string(k));
@@ -478,30 +470,25 @@ TEST(BTreeDelete, MergeShrinksTreeAndKeepsRemainingKeys)
     Pager pager(db.Path());
     BTree tree(pager);
 
-    // Build a multi-level tree with one-entry-per-leaf values.
     const std::string value(2600, 'm');
     const Key n = 400;
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         tree.Insert(k, Bytes(value));
     }
     int tallHeight = TreeHeight(pager, tree.RootPage());
     ASSERT_GE(tallHeight, 3);
 
-    // Delete most keys; leaves empty out and merge, collapsing the tree.
-    for (Key k = 1; k <= n - 5; ++k) {
+    for (Key k = 1; k <= n - 5; k++) {
         ASSERT_TRUE(tree.Delete(k)) << "deleting " << k;
     }
 
-    // The five survivors remain findable and correct.
-    for (Key k = n - 4; k <= n; ++k) {
+    for (Key k = n - 4; k <= n; k++) {
         ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
     }
-    // Merges pulled separators up and shrank the tree.
     EXPECT_LT(TreeHeight(pager, tree.RootPage()), tallHeight);
-    // The leaf chain holds exactly the survivors, in order.
     std::vector<Key> scanned = ScanLeafChain(pager, tree.RootPage());
     ASSERT_EQ(scanned.size(), 5u);
-    for (std::size_t i = 0; i < scanned.size(); ++i) {
+    for (std::size_t i = 0; i < scanned.size(); i++) {
         EXPECT_EQ(scanned[i], static_cast<Key>(n - 4 + i));
     }
 }
@@ -517,26 +504,23 @@ TEST(BTreeDelete, BorrowRedistributesWhenSiblingsCannotMerge)
     // than merge.
     const std::string value(1500, 'b');
     const Key n = 60;
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         tree.Insert(k, Bytes(value));
     }
 
-    // Delete a scattered third of the keys, forcing underflow + borrow.
     for (Key k = 2; k <= n; k += 3) {
         ASSERT_TRUE(tree.Delete(k)) << "deleting " << k;
     }
 
-    // Everything not deleted is still present; deleted keys are gone.
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         bool deleted = (k >= 2) && ((k - 2) % 3 == 0);
         EXPECT_EQ(tree.Search(k).has_value(), !deleted) << "key " << k;
     }
 
-    // Leaf chain stays sorted and matches the surviving set exactly.
     std::vector<Key> scanned = ScanLeafChain(pager, tree.RootPage());
     EXPECT_TRUE(std::is_sorted(scanned.begin(), scanned.end()));
     std::vector<Key> expected;
-    for (Key k = 1; k <= n; ++k) {
+    for (Key k = 1; k <= n; k++) {
         if (!((k >= 2) && ((k - 2) % 3 == 0))) {
             expected.push_back(k);
         }
@@ -551,19 +535,17 @@ TEST(BTreeDelete, DeleteEverythingThenReinsert)
     BTree tree(pager);
 
     const std::string value(300, 'd');
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         tree.Insert(k, Bytes(value));
     }
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         ASSERT_TRUE(tree.Delete(k)) << "deleting " << k;
     }
-    // Tree is now empty.
-    for (Key k = 1; k <= 200; ++k) {
+    for (Key k = 1; k <= 200; k++) {
         EXPECT_FALSE(tree.Search(k).has_value());
     }
     EXPECT_TRUE(ScanLeafChain(pager, tree.RootPage()).empty());
 
-    // It must still accept fresh inserts afterwards.
     tree.Insert(42, Bytes("reborn"));
     ASSERT_TRUE(tree.Search(42).has_value());
     EXPECT_EQ(ToString(*tree.Search(42)), "reborn");
@@ -576,19 +558,17 @@ TEST(BTreeDelete, MergedPagesAreReusedByLaterInserts)
     BTree tree(pager);
 
     const std::string value(300, 'r');
-    // First fill: grows the file to some page count.
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         tree.Insert(k, Bytes(value));
     }
     PageNo afterFirstFill = pager.PageCount();
 
-    // Delete everything -> merges free most pages onto the free list.
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         ASSERT_TRUE(tree.Delete(k));
     }
 
     // Refill: these inserts should reuse freed pages, not balloon the file.
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         tree.Insert(k, Bytes(value));
     }
     PageNo afterRefill = pager.PageCount();
@@ -598,8 +578,7 @@ TEST(BTreeDelete, MergedPagesAreReusedByLaterInserts)
     EXPECT_LT(afterRefill, afterFirstFill + afterFirstFill / 2)
         << "first=" << afterFirstFill << " refill=" << afterRefill;
 
-    // And the refilled tree is fully correct.
-    for (Key k = 1; k <= 300; ++k) {
+    for (Key k = 1; k <= 300; k++) {
         ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
     }
 }
@@ -611,11 +590,11 @@ TEST(BTreeDelete, SurvivesReopenAfterDeletes)
     {
         Pager pager(db.Path());
         BTree tree(pager);
-        for (Key k = 1; k <= 100; ++k) {
+        for (Key k = 1; k <= 100; k++) {
             tree.Insert(k, Bytes(value));
         }
         for (Key k = 1; k <= 100; k += 2) {
-            tree.Delete(k); // Remove the odds.
+            tree.Delete(k);
         }
         pager.SetRootPage(tree.RootPage());
         pager.Flush();
@@ -623,7 +602,7 @@ TEST(BTreeDelete, SurvivesReopenAfterDeletes)
     {
         Pager pager(db.Path());
         BTree tree(pager, pager.RootPage());
-        for (Key k = 1; k <= 100; ++k) {
+        for (Key k = 1; k <= 100; k++) {
             EXPECT_EQ(tree.Search(k).has_value(), (k % 2 == 0)) << "key " << k;
         }
     }
@@ -636,7 +615,7 @@ TEST(BTreeSplit, SurvivesReopenAfterSplits)
     {
         Pager pager(db.Path());
         BTree tree(pager);
-        for (Key k = 1; k <= 40; ++k) {
+        for (Key k = 1; k <= 40; k++) {
             tree.Insert(k, Bytes(value));
         }
         pager.SetRootPage(tree.RootPage());
@@ -645,7 +624,7 @@ TEST(BTreeSplit, SurvivesReopenAfterSplits)
     {
         Pager pager(db.Path());
         BTree tree(pager, pager.RootPage());
-        for (Key k = 1; k <= 40; ++k) {
+        for (Key k = 1; k <= 40; k++) {
             ASSERT_TRUE(tree.Search(k).has_value()) << "missing key " << k;
         }
     }

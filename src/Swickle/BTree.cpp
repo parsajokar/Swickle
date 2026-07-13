@@ -8,19 +8,17 @@ namespace Swickle {
 
 namespace {
 
-// A leaf's (key, value) pair pulled into memory during a split.
 struct LeafEntry {
     Key key;
     std::vector<std::byte> value;
 };
 
-// Copy every entry out of a leaf, in key order.
 std::vector<LeafEntry> GatherLeaf(Node& leaf)
 {
     std::vector<LeafEntry> out;
     std::uint16_t n = leaf.KeyCount();
     out.reserve(n);
-    for (std::uint16_t i = 0; i < n; ++i) {
+    for (std::uint16_t i = 0; i < n; i++) {
         std::span<const std::byte> v = leaf.ValueAt(i);
         out.push_back({ leaf.KeyAt(i), std::vector<std::byte>(v.begin(), v.end()) });
     }
@@ -33,14 +31,13 @@ std::size_t CellFootprint(const LeafEntry& e)
     return 2 + 10 + e.value.size();
 }
 
-// Write entries [begin, end) into a fresh leaf page with the given next-leaf
-// link. Both halves of a split fit by construction.
+// Both halves of a split fit by construction.
 void FillLeaf(Page& page, const LeafEntry* begin, const LeafEntry* end, PageNo next)
 {
     Node::InitLeaf(page);
     Node leaf(page);
     std::uint16_t i = 0;
-    for (const LeafEntry* e = begin; e != end; ++e) {
+    for (const LeafEntry* e = begin; e != end; e++) {
         bool ok = leaf.LeafInsert(i++, e->key, e->value);
         assert(ok && "each split half must fit in a page");
         (void)ok;
@@ -56,7 +53,7 @@ void BuildInternal(Page& page, const std::vector<Key>& keys,
     Node::InitInternal(page);
     Node node(page);
     node.SetFirstChild(kids[a]);
-    for (std::size_t j = a; j < b; ++j) {
+    for (std::size_t j = a; j < b; j++) {
         node.InternalInsert(static_cast<std::uint16_t>(j - a), keys[j], kids[j + 1]);
     }
 }
@@ -95,7 +92,7 @@ std::optional<std::vector<std::byte>> BTree::Search(Key key)
     Page page {};
     PageNo leaf = FindLeaf(key, page);
     if (leaf == k_InvalidPage) {
-        return std::nullopt; // Empty tree.
+        return std::nullopt;
     }
 
     Node node(page);
@@ -110,7 +107,6 @@ std::optional<std::vector<std::byte>> BTree::Search(Key key)
 
 InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
 {
-    // Empty tree: the first insert creates a leaf and makes it the root.
     if (m_Root == k_InvalidPage) {
         PageNo no = m_Pager.AllocatePage();
         Page page {};
@@ -130,7 +126,7 @@ InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
     std::uint16_t index = 0;
     bool exists = leaf.FindKey(key, index);
     if (exists) {
-        leaf.LeafRemove(index); // Replace: drop the old cell first.
+        leaf.LeafRemove(index);
     }
 
     if (leaf.LeafInsert(index, key, value)) {
@@ -168,7 +164,7 @@ InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
     }
     std::size_t acc = 0;
     std::size_t splitIdx = 0;
-    for (std::size_t i = 0; i < entries.size(); ++i) {
+    for (std::size_t i = 0; i < entries.size(); i++) {
         acc += CellFootprint(entries[i]);
         if (acc >= total / 2) {
             splitIdx = i + 1;
@@ -179,14 +175,12 @@ InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
 
     PageNo oldNext = leaf.NextLeaf();
 
-    // Right half -> a freshly allocated page; it inherits the old next-link.
     PageNo rightNo = m_Pager.AllocatePage();
     Page rightPage {};
     FillLeaf(rightPage, entries.data() + splitIdx,
         entries.data() + entries.size(), oldNext);
     m_Pager.WritePage(rightNo, rightPage);
 
-    // Left half -> rewritten in place, now pointing at the new right leaf.
     FillLeaf(leafPage, entries.data(), entries.data() + splitIdx, rightNo);
     m_Pager.WritePage(leafNo, leafPage);
 
@@ -197,8 +191,8 @@ InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
     // ---- Promote the separator up the path, splitting any full internal node
     // along the way, and growing a new root if the promotion reaches the top. --
     Key sepKey = separator;
-    PageNo leftChild = leafNo;   // Left side of the pending promotion.
-    PageNo rightChild = rightNo; // New right child to attach under sepKey.
+    PageNo leftChild = leafNo;
+    PageNo rightChild = rightNo;
 
     while (!path.empty()) {
         PageNo parentNo = path.back();
@@ -209,15 +203,14 @@ InsertResult BTree::Insert(Key key, std::span<const std::byte> value)
         Node parent(parentPage);
 
         std::uint16_t at = 0;
-        parent.FindKey(sepKey, at); // Sorted insert position for the new child.
+        parent.FindKey(sepKey, at);
 
         if (parent.InternalHasSpace()) {
             parent.InternalInsert(at, sepKey, rightChild);
             m_Pager.WritePage(parentNo, parentPage);
-            return result; // Promotion absorbed; nothing more to push up.
+            return result;
         }
 
-        // Parent is full: split it and keep promoting its median upward.
         Key promoted = 0;
         PageNo newRight = SplitInternal(parentNo, parentPage, at, sepKey, rightChild, promoted);
         sepKey = promoted;
@@ -251,12 +244,11 @@ PageNo BTree::SplitInternal(PageNo pageNo, Page& page, std::uint16_t at, Key key
     keys.reserve(n + 1);
     kids.reserve(n + 2);
     kids.push_back(node.ChildAt(0));
-    for (std::uint16_t i = 0; i < n; ++i) {
+    for (std::uint16_t i = 0; i < n; i++) {
         keys.push_back(node.KeyAt(i));
         kids.push_back(node.ChildAt(i + 1));
     }
 
-    // Splice in the incoming separator and its right child.
     keys.insert(keys.begin() + at, key);
     kids.insert(kids.begin() + at + 1, rightChild);
 
@@ -268,7 +260,7 @@ PageNo BTree::SplitInternal(PageNo pageNo, Page& page, std::uint16_t at, Key key
     Node::InitInternal(page);
     Node left(page);
     left.SetFirstChild(kids[0]);
-    for (std::size_t j = 0; j < mid; ++j) {
+    for (std::size_t j = 0; j < mid; j++) {
         left.InternalInsert(static_cast<std::uint16_t>(j), keys[j], kids[j + 1]);
     }
     m_Pager.WritePage(pageNo, page);
@@ -279,7 +271,7 @@ PageNo BTree::SplitInternal(PageNo pageNo, Page& page, std::uint16_t at, Key key
     Node::InitInternal(rightPage);
     Node right(rightPage);
     right.SetFirstChild(kids[mid + 1]);
-    for (std::size_t j = mid + 1; j < keys.size(); ++j) {
+    for (std::size_t j = mid + 1; j < keys.size(); j++) {
         right.InternalInsert(static_cast<std::uint16_t>(j - (mid + 1)), keys[j],
             kids[j + 1]);
     }
@@ -290,7 +282,6 @@ PageNo BTree::SplitInternal(PageNo pageNo, Page& page, std::uint16_t at, Key key
 
 void BTree::FreePage(PageNo no)
 {
-    // Return the page to the pager's free list so a later AllocatePage reuses it.
     m_Pager.FreePage(no);
 }
 
@@ -310,11 +301,10 @@ void BTreeCursor::Next()
     if (m_LeafNo == k_InvalidPage) {
         return;
     }
-    ++m_Index;
+    m_Index++;
     if (m_Index < Node(m_Page).KeyCount()) {
-        return; // Still within the current leaf.
+        return;
     }
-    // Advance to the next non-empty leaf along the chain.
     PageNo next = Node(m_Page).NextLeaf();
     while (next != k_InvalidPage) {
         m_Pager->ReadPage(next, m_Page);
@@ -325,7 +315,7 @@ void BTreeCursor::Next()
         }
         next = Node(m_Page).NextLeaf();
     }
-    m_LeafNo = k_InvalidPage; // Reached the end.
+    m_LeafNo = k_InvalidPage;
 }
 
 BTreeCursor BTree::SeekFirst()
@@ -335,7 +325,6 @@ BTreeCursor BTree::SeekFirst()
         return cursor;
     }
 
-    // Descend to the leftmost leaf.
     PageNo no = m_Root;
     Page page {};
     for (;;) {
@@ -358,7 +347,7 @@ BTreeCursor BTree::SeekFirst()
         }
         no = Node(page).NextLeaf();
     }
-    return cursor; // Every leaf empty -> invalid cursor.
+    return cursor;
 }
 
 BTreeCursor BTree::Seek(Key key)
@@ -371,7 +360,7 @@ BTreeCursor BTree::Seek(Key key)
     Page page {};
     PageNo leafNo = FindLeaf(key, page);
     std::uint16_t index = 0;
-    Node(page).FindKey(key, index); // Position of key, or where it would go.
+    Node(page).FindKey(key, index);
 
     // If the insert position ran off the end of this leaf, walk forward to the
     // next non-empty leaf; its first key is the first entry >= key.
@@ -384,7 +373,7 @@ BTreeCursor BTree::Seek(Key key)
         }
         PageNo next = Node(page).NextLeaf();
         if (next == k_InvalidPage) {
-            return cursor; // Past the last key.
+            return cursor;
         }
         leafNo = next;
         m_Pager.ReadPage(leafNo, page);
@@ -395,7 +384,7 @@ BTreeCursor BTree::Seek(Key key)
 bool BTree::Delete(Key key)
 {
     if (m_Root == k_InvalidPage) {
-        return false; // Empty tree.
+        return false;
     }
 
     // Descend to the leaf, recording each internal node and the child index we
@@ -414,7 +403,6 @@ bool BTree::Delete(Key key)
         curNo = node.ChildAt(ci);
     }
 
-    // Remove the key from the leaf; bail out if it isn't there.
     {
         Node leaf(curPage);
         std::uint16_t index = 0;
@@ -424,7 +412,6 @@ bool BTree::Delete(Key key)
         leaf.LeafRemove(index);
     }
 
-    // Walk back up, fixing underflow as we go.
     bool curIsLeaf = true;
     for (;;) {
         if (path.empty()) {
@@ -502,7 +489,6 @@ bool BTree::RebalanceLeaf(PageNo curNo, Page& curPage, PageNo /*parentNo*/,
     Node left(leftPage);
     Node right(rightPage);
 
-    // Gather both leaves' entries in order (all left keys precede all right).
     std::vector<LeafEntry> entries = GatherLeaf(left);
     for (auto& e : GatherLeaf(right)) {
         entries.push_back(std::move(e));
@@ -519,14 +505,14 @@ bool BTree::RebalanceLeaf(PageNo curNo, Page& curPage, PageNo /*parentNo*/,
         FillLeaf(leftPage, entries.data(), entries.data() + entries.size(), rightNext);
         m_Pager.WritePage(leftNo, leftPage);
         FreePage(rightNo);
-        parent.InternalRemove(sepIndex); // Drops separator + the right child.
+        parent.InternalRemove(sepIndex);
         return true;
     }
 
     // Too big for one page -> REDISTRIBUTE (borrow) evenly by size.
     std::size_t acc = 0;
     std::size_t splitIdx = 0;
-    for (std::size_t i = 0; i < entries.size(); ++i) {
+    for (std::size_t i = 0; i < entries.size(); i++) {
         acc += CellFootprint(entries[i]);
         if (acc >= combined / 2) {
             splitIdx = i + 1;
@@ -540,7 +526,7 @@ bool BTree::RebalanceLeaf(PageNo curNo, Page& curPage, PageNo /*parentNo*/,
         rightNext);
     m_Pager.WritePage(leftNo, leftPage);
     m_Pager.WritePage(rightNo, rightPage);
-    parent.InternalSetKey(sepIndex, entries[splitIdx].key); // New boundary key.
+    parent.InternalSetKey(sepIndex, entries[splitIdx].key);
     return false;
 }
 
@@ -581,14 +567,14 @@ bool BTree::RebalanceInternal(PageNo curNo, Page& curPage, PageNo /*parentNo*/,
     std::vector<PageNo> kids;
     std::uint16_t ln = left.KeyCount();
     kids.push_back(left.ChildAt(0));
-    for (std::uint16_t i = 0; i < ln; ++i) {
+    for (std::uint16_t i = 0; i < ln; i++) {
         keys.push_back(left.KeyAt(i));
         kids.push_back(left.ChildAt(i + 1));
     }
     keys.push_back(parent.KeyAt(sepIndex));
     std::uint16_t rn = right.KeyCount();
     kids.push_back(right.ChildAt(0));
-    for (std::uint16_t i = 0; i < rn; ++i) {
+    for (std::uint16_t i = 0; i < rn; i++) {
         keys.push_back(right.KeyAt(i));
         kids.push_back(right.ChildAt(i + 1));
     }
